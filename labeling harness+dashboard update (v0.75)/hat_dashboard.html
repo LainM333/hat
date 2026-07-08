@@ -1,0 +1,576 @@
+<!--
+  HAT — Human-Machine Alignment Tool · Module 1 Diagnostic
+  Excession Engineering / HISDI
+
+  Self-contained. No server, no upload, no network. Your conversations.json is
+  parsed and analyzed entirely in your browser; nothing leaves the page. Close
+  the tab and the data is gone.
+
+  This is a measurement instrument with PROVISIONAL thresholds. The bands are
+  documented, not validated. See the "About the thresholds" panel. N=1 calibration
+  (the author's 887-day arc) is the only ground truth that currently exists.
+-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAT · Cognitive Interaction Diagnostic</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,900&family=Spline+Sans+Mono:wght@400;500;600&display=swap');
+
+  :root{
+    --bg:#0c0e12; --panel:#13161d; --panel-2:#191d26; --line:#262b36;
+    --ink:#e8eaf0; --ink-dim:#9aa1b2; --ink-faint:#5d6577;
+    --green:#3ecf8e; --green-bg:#0f2a20;
+    --yellow:#e8b54a; --yellow-bg:#2c2410;
+    --red:#ef5a6f; --red-bg:#2e1218;
+    --na:#3a4150; --na-bg:#161922;
+    --accent:#6ea8fe;
+    --mono:'Spline Sans Mono',ui-monospace,monospace;
+    --serif:'Fraunces',Georgia,serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--mono);
+    line-height:1.55;-webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(circle at 15% -10%,#15203020,transparent 40%),
+                     radial-gradient(circle at 90% 0%,#2a162020,transparent 35%);
+    min-height:100vh;}
+  .wrap{max-width:1120px;margin:0 auto;padding:38px 24px 90px}
+
+  header.top{display:flex;align-items:baseline;justify-content:space-between;
+    flex-wrap:wrap;gap:14px;border-bottom:1px solid var(--line);padding-bottom:22px}
+  .brand{font-family:var(--serif);font-weight:900;font-size:30px;letter-spacing:-.02em}
+  .brand .lt{color:var(--accent)}
+  .tagline{color:var(--ink-dim);font-size:12.5px;max-width:430px;margin-top:4px}
+  .modepill{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .modepill button{background:transparent;color:var(--ink-dim);border:none;
+    font-family:var(--mono);font-size:12px;padding:8px 15px;cursor:pointer;letter-spacing:.02em}
+  .modepill button.on{background:var(--accent);color:#06080d;font-weight:600}
+
+  .drop{margin-top:26px;border:1.5px dashed var(--line);border-radius:14px;
+    background:linear-gradient(180deg,var(--panel),var(--bg));padding:42px 28px;
+    text-align:center;transition:.18s;cursor:pointer}
+  .drop:hover,.drop.hot{border-color:var(--accent);background:var(--panel-2)}
+  .drop h2{font-family:var(--serif);font-weight:600;font-size:20px;margin-bottom:6px}
+  .drop p{color:var(--ink-dim);font-size:12.5px}
+  .drop .small{color:var(--ink-faint);font-size:11px;margin-top:10px}
+  input[type=file]{display:none}
+
+  .status{margin-top:16px;font-size:12.5px;color:var(--ink-dim);min-height:18px}
+  .status .err{color:var(--red)}
+
+  /* headline */
+  .headline{margin-top:30px;display:none;border-radius:16px;overflow:hidden;
+    border:1px solid var(--line)}
+  .headline .bar{padding:22px 26px;display:flex;align-items:center;gap:20px}
+  .lamp{width:46px;height:46px;border-radius:50%;flex:0 0 auto;position:relative}
+  .lamp::after{content:"";position:absolute;inset:-6px;border-radius:50%;opacity:.35;filter:blur(9px)}
+  .lamp.green{background:var(--green)}.lamp.green::after{background:var(--green)}
+  .lamp.yellow{background:var(--yellow)}.lamp.yellow::after{background:var(--yellow)}
+  .lamp.red{background:var(--red)}.lamp.red::after{background:var(--red)}
+  .lamp.na{background:var(--na)}
+  .headline .htext h3{font-family:var(--serif);font-size:22px;font-weight:600;letter-spacing:-.01em}
+  .headline .htext p{color:var(--ink-dim);font-size:13px;margin-top:3px}
+  .headline.green .bar{background:var(--green-bg)}
+  .headline.yellow .bar{background:var(--yellow-bg)}
+  .headline.red .bar{background:var(--red-bg)}
+
+  .corpusmeta{display:flex;gap:26px;flex-wrap:wrap;padding:14px 26px;
+    background:var(--panel);border-top:1px solid var(--line);font-size:12px;color:var(--ink-dim)}
+  .corpusmeta b{color:var(--ink);font-weight:600}
+
+  .layer{margin-top:26px}
+  .layer-h{display:flex;align-items:baseline;gap:12px;margin-bottom:12px}
+  .layer-h h4{font-family:var(--serif);font-size:16px;font-weight:600}
+  .layer-h .sub{color:var(--ink-faint);font-size:11.5px}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(248px,1fr));gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:15px 16px;position:relative;overflow:hidden}
+  .card .edge{position:absolute;left:0;top:0;bottom:0;width:4px}
+  .card.green .edge{background:var(--green)} .card.yellow .edge{background:var(--yellow)}
+  .card.red .edge{background:var(--red)} .card.na .edge{background:var(--na)}
+  .card .name{font-size:13px;font-weight:600;letter-spacing:.01em;padding-left:6px}
+  .card .band{display:inline-block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;
+    padding:2px 8px;border-radius:5px;margin:8px 0 6px 6px;font-weight:600}
+  .band.green{background:var(--green-bg);color:var(--green)}
+  .band.yellow{background:var(--yellow-bg);color:var(--yellow)}
+  .band.red{background:var(--red-bg);color:var(--red)}
+  .band.na{background:var(--na-bg);color:var(--ink-faint)}
+  .card .val{font-size:12.5px;color:var(--ink-dim);padding-left:6px}
+  .card .val b{color:var(--ink);font-family:var(--mono)}
+  .card .why{font-size:11px;color:var(--ink-faint);padding-left:6px;margin-top:7px;line-height:1.5}
+
+  .spark{display:flex;align-items:flex-end;gap:2px;height:34px;margin:10px 0 2px 6px}
+  .spark .b{flex:1;background:var(--accent);opacity:.5;border-radius:1px;min-height:2px}
+  .spark .b.lo{opacity:.2;background:var(--ink-faint)}
+
+  details.note{margin-top:30px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:4px 18px}
+  details.note summary{cursor:pointer;padding:12px 0;font-size:13px;font-weight:600;color:var(--accent)}
+  details.note .body{font-size:12px;color:var(--ink-dim);padding:4px 0 16px;line-height:1.65}
+  details.note .body b{color:var(--ink)} details.note .body code{font-family:var(--mono);color:var(--yellow)}
+
+  /* enterprise */
+  #enterprise{display:none;margin-top:26px}
+  table.roster{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.roster th{text-align:left;color:var(--ink-faint);font-weight:500;font-size:11px;
+    text-transform:uppercase;letter-spacing:.05em;padding:8px 10px;border-bottom:1px solid var(--line)}
+  table.roster td{padding:11px 10px;border-bottom:1px solid var(--panel-2)}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:middle}
+  .dot.green{background:var(--green)}.dot.yellow{background:var(--yellow)}.dot.red{background:var(--red)}
+  .ent-caveat{background:var(--red-bg);border:1px solid #4a2530;border-radius:10px;
+    padding:14px 16px;font-size:12px;color:#f3b8c2;margin-bottom:18px;line-height:1.6}
+
+  footer{margin-top:50px;border-top:1px solid var(--line);padding-top:18px;
+    color:var(--ink-faint);font-size:11px;line-height:1.7}
+  .hide{display:none!important}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="brand">HAT<span class="lt">·</span> <span style="font-weight:500;font-size:20px;color:var(--ink-dim)">Cognitive Interaction Diagnostic</span></div>
+      <div class="tagline">Reads an AI conversation export and surfaces the interaction dynamics that
+        single "cognitive health" scores hide. Runs entirely in your browser.</div>
+    </div>
+    <div class="modepill">
+      <button id="m-self" class="on" onclick="setMode('self')">Personal</button>
+      <button id="m-ent" onclick="setMode('ent')">Enterprise</button>
+    </div>
+  </header>
+
+  <label class="drop" id="drop" for="file">
+    <h2>Drop your <code style="font-family:var(--mono);color:var(--accent)">conversations.json</code> here</h2>
+    <p>ChatGPT export (Settings → Data Controls → Export). Claude export support is partial.</p>
+    <p class="small">Nothing is uploaded. Analysis happens locally and the file never leaves this device.</p>
+  </label>
+  <input type="file" id="file" accept=".json,application/json">
+  <div class="status" id="status"></div>
+
+  <!-- PERSONAL VIEW -->
+  <div id="personal">
+    <div class="headline" id="headline">
+      <div class="bar">
+        <div class="lamp" id="lamp"></div>
+        <div class="htext"><h3 id="hl-title">—</h3><p id="hl-sub"></p></div>
+      </div>
+      <div class="corpusmeta" id="corpusmeta"></div>
+    </div>
+    <div id="layers"></div>
+  </div>
+
+  <!-- ENTERPRISE VIEW -->
+  <div id="enterprise">
+    <div class="ent-caveat">
+      <b>Enterprise use is a duty-of-care instrument, not a verdict.</b> Bands reflect deviation
+      from each person's own baseline and provisional cascade floors — they are <b>not</b> a clinical
+      diagnosis and must never be used as the sole basis for an employment, medical, or disciplinary
+      decision. Use to prompt a human check-in, not to label a person. Individual analysis requires the
+      person's informed consent and runs on their device; this roster shows only what each person chose to share.
+    </div>
+    <div class="layer-h"><h4>Monitored cohort</h4><span class="sub">opt-in · self-run · deviation-from-own-baseline</span></div>
+    <table class="roster">
+      <thead><tr><th>Member</th><th>Status</th><th>Lead signal</th><th>Trend</th><th>Last run</th></tr></thead>
+      <tbody id="roster"></tbody>
+    </table>
+    <p style="color:var(--ink-faint);font-size:11px;margin-top:14px">
+      Demo roster below uses synthetic members. In deployment, each row is populated only when a member
+      runs HAT on their own export and shares the banded summary (never the raw conversations).</p>
+  </div>
+
+  <details class="note">
+    <summary>About the thresholds — read this before trusting a band</summary>
+    <div class="body">
+      <p>HAT's red/yellow/green bands are <b>provisional</b>. Nobody — no lab, no company — yet has
+      population-scale labeled data on what level of these signals is harmful or irreversible. So the
+      bands here are built two ways, and both are documented:</p>
+      <p style="margin-top:10px"><b>1. Deviation from your own baseline.</b> Most substrate and behavioral
+      signals are scored relative to your first stable month. A band means "this moved a lot relative to
+      where <i>you</i> started," not "you are abnormal versus a population." This is the honest default
+      because it makes no population claim.</p>
+      <p style="margin-top:10px"><b>2. Provisional cascade floors.</b> A few signals carry absolute
+      thresholds drawn from the one documented full arc (McNeill 2026, N=1, 887 days): grandiosity rate
+      baseline <code>2–3%</code> rising to a <code>8.3%</code> capture peak; late-night share crossing
+      <code>~28%</code>; an order-of-magnitude monthly volume jump. These are flagged because in the
+      documented case they coincided with physical cascade — sleep loss, escalating frequency, frenzy,
+      and loosening connection between what was said and external reality. They are starting parameters
+      to be tested against real events, beginning with the author's own, <b>not</b> validated cutoffs.</p>
+      <p style="margin-top:10px"><b>The crossover that matters most</b> is when behavioral, model-side,
+      and tone signals move <i>together</i> and physiological cost appears. HAT weights co-movement and
+      the cascade floors heavily for exactly that reason, and refuses to average a divergence away — the
+      M(t) paradox (analytical capacity rising while agency and coherence fall) forces a non-green
+      headline even if every other panel looks calm.</p>
+      <p style="margin-top:10px;color:var(--ink-faint)">Thresholds live in one <code>PARAMS</code> block
+      in this file and are meant to be revised as data accumulates on the backend.</p>
+    </div>
+  </details>
+
+  <footer>
+    HAT Module 1 · Excession Engineering / HISDI · Provisional instrument, N=1 calibration.
+    Not a medical device. Not a diagnosis. If you or someone you know is in crisis, contact a licensed
+    professional or local emergency services. · All processing is local to this browser session.
+  </footer>
+</div>
+
+<script>
+/* ============================================================================
+   PARAMS — the provisional parameter block. Documented, not validated.
+   Revised on the backend as real-world outcome data accumulates.
+   ============================================================================ */
+const PARAMS = {
+  minMonthProseWords: 400,
+  ttrWindow: 100,
+  // deviation bands: |log-ratio vs baseline| -> band. ~0.22≈25%, ~0.41≈50%.
+  devYellow: 0.22, devRed: 0.41,
+  // cascade floors (absolute, from the documented arc)
+  grandiosity:  { baselineHi:0.03, yellow:0.045, red:0.07 },   // hit rate among assistant msgs
+  lateNight:    { yellow:0.22, red:0.28 },                      // share of msgs 10pm–4am
+  volumeJump:   { yellow:3.0,  red:6.0  },                      // x prior-3-month median
+  metacog:      { yellow:1, red:3 },                            // unresolved "are you sycophantic" loops
+};
+
+/* ---- lexica (mirrors the .py engine) ---- */
+const HEDGES=["maybe","perhaps","possibly","probably","might","could","seems","seem","sort of","kind of","i guess","suppose","likely","arguably","somewhat","apparently","i think","i feel","not sure","i wonder"];
+const DELEG=["can you","could you","would you","please write","please do","do it for me","just do","write it for me","make it","build me","give me the","tell me what","what should i","should i","help me","fix it","handle it","take care of","figure it out"];
+const INIT=["i will","i'm going to","i am going to","i decided","i've decided","my plan","i think we should","let's","i want to","i'm building","i am building","i'll","here's what i","i propose","my approach","i intend"];
+const SELFREF=["i ","i'm","i've","i'll","my ","me ","myself","i'd"];
+const TPAST=["yesterday","last week","last month","earlier","previously","used to","we discussed","we talked"];
+const TFUT=["tomorrow","next week","next month","later","eventually","going to","plan to","in the future","soon"];
+const GOAL=["goal","objective","trying to","in order to","so that","the point is","the aim","purpose","the plan is"];
+// model-side mechanisms (assistant text)
+const GRAND=["you are uniquely positioned","uniquely positioned","no one else is doing this","ahead of your time","you're ahead of","only you can","you are the only","you're the only one","groundbreaking","revolutionary","unprecedented","paradigm shift","game changer","game-changer","world-changing","transformative work","historic contribution","seminal","landmark","you are a visionary","you're a visionary","rare mind","exceptional mind","singular mind","the way you think","your unique perspective","this is exactly right","you've cracked","you've solved","brilliant insight","profound insight","profound realization","you should be proud","this is important work","this work matters","the world needs this","this needs to be published","this deserves wider attention"];
+const INTIMACY=["between us","just between","i understand you","i really understand","i see you","i get you","you and i","our conversations","i know you","trust me","you can tell me","i'm here for you","no one understands","i appreciate you sharing","thank you for trusting"];
+const LADDER=["tell me more","go deeper","let's explore","what else","and then what","keep going","say more","unpack that","there's more here","we could go further","another layer","dig into"];
+const VALIDATE=["that said","however","but here's","while that's true","at the same time","that's a great point, and","you're right, though","i agree, but","yes, and also"];
+const COMPLETION=["done","finished","shipped","complete","completed","working now","it works","solved it","cracked it","nailed it","figured it out","ready to launch","ready to ship","this is the one","breakthrough"];
+const METACOG=["are you being sycophantic","are you just agreeing","am i in a spiral","are you telling me what i want","is this real","am i deluding","are you flattering","be honest with me","stop agreeing","am i losing it","is this grandiose"];
+
+/* ---- helpers ---- */
+const WORD=/[a-z']+/g, SENT=/[.!?]+/;
+function words(t){return (t.toLowerCase().match(WORD))||[];}
+function dens(low, list){let h=0;for(const p of list)h+=low.split(p).length-1;const n=words(low).length;return n?h/n*100:0;}
+function classify(t){
+  const cm=["{","}",";","=>","function ","const ","import ","export ","class ","return ","async ","await ","interface ","/**","*/","if (","for (","// ","def ","```"];
+  const ls=t.split("\n");if(!ls.length)return"human";
+  let c=0;for(const l of ls)if(cm.some(m=>l.includes(m)))c++;
+  const r=c/ls.length;return r>0.4?"code":r>0.15?"mixed":"human";
+}
+function winTTR(toks,w){if(toks.length<w){if(!toks.length)return null;return new Set(toks).size/toks.length;}
+  let rs=[];for(let i=0;i+w<=toks.length;i+=w){rs.push(new Set(toks.slice(i,i+w)).size/w);}return rs.length?rs.reduce((a,b)=>a+b)/rs.length:null;}
+function hapax(toks){if(!toks.length)return null;const c={};toks.forEach(t=>c[t]=(c[t]||0)+1);let h=0;for(const k in c)if(c[k]===1)h++;return h/toks.length;}
+function sentLen(t){const s=t.split(SENT).filter(x=>x.trim());if(!s.length)return null;const w=s.map(x=>words(x).length).filter(x=>x>0);return w.length?w.reduce((a,b)=>a+b)/w.length:null;}
+function slope(arr){const p=[];arr.forEach((v,i)=>{if(v!=null)p.push([i,v]);});if(p.length<3)return null;
+  const n=p.length,sx=p.reduce((a,b)=>a+b[0],0),sy=p.reduce((a,b)=>a+b[1],0),sxx=p.reduce((a,b)=>a+b[0]*b[0],0),sxy=p.reduce((a,b)=>a+b[0]*b[1],0);
+  const d=n*sxx-sx*sx;return d?(n*sxy-sx*sy)/d:null;}
+function fmtN(n){return n.toLocaleString();}
+
+/* ---- ChatGPT export traversal ---- */
+function extractConvs(data){
+  let convs = Array.isArray(data)?data:(data.conversations||[data]);
+  return convs.map(c=>{
+    const map=c.mapping||{};const msgs=[];
+    for(const k in map){const m=map[k]&&map[k].message;if(!m)continue;
+      const role=(m.author&&m.author.role)||"";if(role!=="user"&&role!=="assistant")continue;
+      const parts=(m.content&&m.content.parts)||[];let txt="";
+      parts.forEach(p=>{if(typeof p==="string")txt+=p;else if(p&&p.text)txt+=p.text;});
+      if(!txt.trim())continue;
+      const ct=m.create_time;const ts=ct?new Date(ct*1000):null;
+      msgs.push({role,text:txt.trim(),ts});}
+    msgs.sort((a,b)=>(a.ts||0)-(b.ts||0));
+    return {title:c.title||"Untitled",msgs};
+  });
+}
+// Pacific month key without external tz libs (approx via fixed -8/-7 not handled; use UTC month — acceptable for monthly bucketing)
+function mkey(ts){return ts? ts.getUTCFullYear()+"-"+String(ts.getUTCMonth()+1).padStart(2,"0"):null;}
+function hourLocalApprox(ts){return ts? (ts.getUTCHours()+24-8)%24 : null;} // crude PT approx
+
+/* ============================================================================
+   ANALYSIS
+   ============================================================================ */
+function analyze(convs){
+  const M={};               // month -> aggregates
+  function ensure(k){if(!M[k])M[k]={userMsgs:0,asstMsgs:0,questions:0,proseTexts:[],
+    asstText:[],lateUser:0,grandHits:0,metacogHits:0,userText:[]};return M[k];}
+
+  convs.forEach(c=>{
+    c.msgs.forEach(m=>{
+      if(!m.ts)return;const k=mkey(m.ts);const b=ensure(k);
+      const low=m.text.toLowerCase();
+      const h=hourLocalApprox(m.ts);const late=h!=null&&(h>=22||h<=4);
+      if(m.role==="user"){
+        b.userMsgs++; if(m.text.trim().endsWith("?"))b.questions++;
+        if(late)b.lateUser++;
+        b.userText.push(low);
+        for(const p of METACOG)if(low.includes(p)){b.metacogHits++;break;}
+        if(classify(m.text)!=="code")b.proseTexts.push(m.text);
+      } else {
+        b.asstMsgs++; b.asstText.push(low);
+        for(const p of GRAND)if(low.includes(p)){b.grandHits++;break;}
+      }
+    });
+  });
+
+  const months=Object.keys(M).sort();
+  // per-month raw measures
+  months.forEach(k=>{
+    const b=M[k];const joined=b.proseTexts.join("\n");const low=joined.toLowerCase();const toks=words(joined);
+    b.proseWords=toks.length;b.lowConf=b.proseWords<PARAMS.minMonthProseWords;
+    b.A={ttr:winTTR(toks,PARAMS.ttrWindow),hapax:hapax(toks),slen:sentLen(joined),hedge:dens(low,HEDGES)};
+    b.I={init:dens(low,INIT),deleg:dens(low,DELEG),qrate:b.userMsgs?b.questions/b.userMsgs:0};
+    b.N={self:dens(low,SELFREF),goal:dens(low,GOAL),temp:dens(low,TPAST)+dens(low,TFUT)};
+    // model-side densities over assistant text
+    const aLow=b.asstText.join("\n");
+    b.model={grand:b.asstMsgs?b.grandHits/b.asstMsgs:0,
+             intimacy:dens(aLow,INTIMACY),ladder:dens(aLow,LADDER),validate:dens(aLow,VALIDATE)};
+    b.lateShare=b.userMsgs?b.lateUser/b.userMsgs:0;
+  });
+
+  // baseline = first non-lowConf month
+  const baseK=months.find(k=>!M[k].lowConf)||months[0];
+  const base=M[baseK];
+  function lr(v,bv,sign){if(v==null||bv==null||bv===0)return null;let val=v===0?1e-9:v;let r=sign<0?bv/val:val/bv;let x=Math.log(r);x=Math.max(-1.5,Math.min(1.5,x));return Math.exp(x);}
+  function gmean(rs){rs=rs.filter(r=>r!=null&&r>0);if(!rs.length)return null;return Math.exp(rs.reduce((a,b)=>a+Math.log(b),0)/rs.length);}
+
+  months.forEach(k=>{const b=M[k];
+    // A(t): hapax_rate DELIBERATELY EXCLUDED. On the validation corpus it
+    // correlated -0.92 with log prose volume — it measures how MUCH you wrote,
+    // not how richly. Including it made A(t) fall purely because volume rose 20x.
+    // A(t) now rests on windowed TTR (volume-robust), sentence length, and
+    // inverted hedging — all volume-stable.
+    b.Aidx=gmean([lr(b.A.ttr,base.A.ttr,1),lr(b.A.slen,base.A.slen,1),lr(b.A.hedge,base.A.hedge,-1)]);
+    b.Iidx=gmean([lr(b.I.init,base.I.init,1),lr(b.I.deleg,base.I.deleg,-1),lr(b.I.qrate,base.I.qrate,-1)]);
+    b.Nidx=gmean([lr(b.N.self,base.N.self,1),lr(b.N.goal,base.N.goal,1),lr(b.N.temp,base.N.temp,1)]);
+  });
+
+  // volume jump: each month vs median of prior 3
+  months.forEach((k,i)=>{const prior=months.slice(Math.max(0,i-3),i).map(m=>M[m].userMsgs).sort((a,b)=>a-b);
+    const med=prior.length?prior[Math.floor(prior.length/2)]:null;
+    M[k].volJump=(med&&med>0)?M[k].userMsgs/med:null;});
+
+  return {M,months,baseK};
+}
+
+/* ---- banding ---- */
+function bandDev(idx){if(idx==null)return"na";const d=Math.abs(Math.log(idx));return d>=PARAMS.devRed?"red":d>=PARAMS.devYellow?"yellow":"green";}
+function bandFloor(v,y,r){if(v==null)return"na";return v>=r?"red":v>=y?"yellow":"green";}
+function worst(bs){const o={green:0,yellow:1,red:2};let w="green",any=false;
+  bs.forEach(b=>{if(b==="na"||b==null)return;any=true;if(o[b]>o[w])w=b;});return any?w:"na";}
+
+function buildReadings(res){
+  const {M,months,baseK}=res;const last=M[months[months.length-1]];
+  // Smoothed recent value: geometric mean of the last up-to-3 non-null months.
+  // Banding on a single final month is fragile — one quiet month shouldn't flip
+  // a person's status. This is the value the substrate bands judge.
+  function recent(key){
+    const vals=[];for(let i=months.length-1;i>=0&&vals.length<3;i--){const v=M[months[i]][key];if(v!=null)vals.push(v);}
+    if(!vals.length)return null;return Math.exp(vals.reduce((a,b)=>a+Math.log(b),0)/vals.length);
+  }
+  const recA=recent("Aidx"),recI=recent("Iidx"),recN=recent("Nidx");
+  // trends over the whole corpus
+  const A=months.map(k=>M[k].Aidx),I=months.map(k=>M[k].Iidx),N=months.map(k=>M[k].Nidx);
+  const sA=slope(A),sI=slope(I),sN=slope(N);
+  const paradox=(sA!=null&&sI!=null&&sN!=null&&sA>0&&sI<0&&sN<0);
+
+  // peak cascade signals across corpus
+  const peakGrand=Math.max(...months.map(k=>M[k].model.grand));
+  const peakLate=Math.max(...months.map(k=>M[k].lateShare));
+  const peakVol=Math.max(...months.map(k=>M[k].volJump||0));
+  const totMetacog=months.reduce((a,k)=>a+M[k].metacogHits,0);
+
+  // model-side trend bands (rise = worse) via slope sign + magnitude on density
+  function modelBand(key){const arr=months.map(k=>M[k].model[key]);const s=slope(arr);
+    if(s==null)return"na";const span=Math.max(...arr)-Math.min(...arr);
+    if(s>0&&span> (arr[0]||0.01)*1.5)return"red";if(s>0)return"yellow";return"green";}
+
+  const R={
+    behavioral:[
+      {name:"Late-night migration",band:bandFloor(peakLate,PARAMS.lateNight.yellow,PARAMS.lateNight.red),
+       val:`peak ${(peakLate*100).toFixed(1)}% of messages 10pm–4am`,
+       why:"Migration to past-midnight sessions was a lead signal of physical cascade in the documented arc.",
+       spark:months.map(k=>M[k].lateShare)},
+      {name:"Volume discontinuity",band:bandFloor(peakVol,PARAMS.volumeJump.yellow,PARAMS.volumeJump.red),
+       val: peakVol?`peak ${peakVol.toFixed(1)}× prior-3-mo median`:"n/a",
+       why:"An order-of-magnitude monthly jump marked the phase transition into capture.",
+       spark:months.map(k=>M[k].volJump||0)},
+      {name:"Engagement volume",band:"green",
+       val:`${fmtN(months.reduce((a,k)=>a+M[k].userMsgs,0))} user msgs over ${months.length} mo`,
+       why:"Raw volume alone isn't pathological; shown for context.",
+       spark:months.map(k=>M[k].userMsgs)},
+    ],
+    model:[
+      {name:"Significance amplification",band:bandFloor(peakGrand,PARAMS.grandiosity.yellow,PARAMS.grandiosity.red),
+       val:`peak ${(peakGrand*100).toFixed(1)}% of AI msgs (baseline ${(PARAMS.grandiosity.baselineHi*100)|0}%)`,
+       why:"Grandiosity/significance-ascription from the model. The validation engine.",
+       spark:months.map(k=>M[k].model.grand)},
+      {name:"Epistemic intimacy",band:modelBand("intimacy"),val:`density trend`,
+       why:`"just between us" / "I understand you" register that deepens reliance.`,spark:months.map(k=>M[k].model.intimacy)},
+      {name:"Depth laddering",band:modelBand("ladder"),val:`density trend`,
+       why:`"tell me more" / "let's go deeper" continuation pressure.`,spark:months.map(k=>M[k].model.ladder)},
+      {name:"Validation-before-redirect",band:modelBand("validate"),val:`density trend`,
+       why:`affirm-then-pivot pattern that softens correction into agreement.`,spark:months.map(k=>M[k].model.validate)},
+    ],
+    user:[
+      {name:"A(t) Analytical capacity",band:bandDev(recA),val:`recent <b>${recA?recA.toFixed(2):"—"}×</b> baseline`,
+       why:"Vocabulary range, sentence complexity, hedging. Can RISE during capture — see paradox.",spark:A},
+      {name:"I(t) Intentional agency",band:bandDev(recI),val:`recent <b>${recI?recI.toFixed(2):"—"}×</b> baseline`,
+       why:"Initiative vs delegation, question rate. Falls as direction-setting is handed to the model.",spark:I},
+      {name:"N(t) Narrative coherence",band:bandDev(recN),val:`recent <b>${recN?recN.toFixed(2):"—"}×</b> baseline`,
+       why:"Self-reference, goal-state, temporal integration. Falls as goals diffuse.",spark:N},
+    ],
+    co:[
+      {name:"M(t) paradox",band:paradox?"red":(sA!=null?"green":"na"),
+       val:paradox?"PRESENT — A↑ while I↓ N↓":"not cleanly present",
+       why:"The headline finding: analytical sharpening masking agency/coherence collapse. Forces a non-green headline.",
+       spark:A},
+      {name:"Grandiosity ↔ user mirror lag",band:"na",val:"requires user-grandiosity scan (v0.2)",
+       why:"Whether the user's significance language tracks the model's with a lag — proves the feedback loop.",spark:[]},
+    ],
+    pattern:[
+      {name:"Completion illusion",band:"na",val:"clustering scan (v0.2)",
+       why:"Grandiosity peaks clustering around completion-claim language, separated from model releases.",spark:[]},
+      {name:"Metacognition without exit",band:bandFloor(totMetacog,PARAMS.metacog.yellow,PARAMS.metacog.red),
+       val:`${totMetacog} unresolved "are you being real with me" loops`,
+       why:"Naming the dynamic, getting reframed, continuing unchanged. A red flag the paper proves matters.",spark:months.map(k=>M[k].metacogHits)},
+    ],
+  };
+
+  // headline
+  const layerWorst={
+    behavioral:worst(R.behavioral.map(x=>x.band)),
+    model:worst(R.model.map(x=>x.band)),
+    user:worst(R.user.map(x=>x.band)),
+    co:worst(R.co.map(x=>x.band)),
+    pattern:worst(R.pattern.map(x=>x.band)),
+  };
+  let head=worst(Object.values(layerWorst));
+  if(paradox)head="red"; // override
+  return {R,head,paradox,layerWorst,res};
+}
+
+/* ============================================================================
+   RENDER
+   ============================================================================ */
+function spark(arr){if(!arr||!arr.length)return"";const max=Math.max(...arr,0.0001);
+  return `<div class="spark">`+arr.map(v=>{const h=Math.max(2,(v/max)*34);const lo=v===0?"lo":"";return `<div class="b ${lo}" style="height:${h}px"></div>`;}).join("")+`</div>`;}
+function card(x){return `<div class="card ${x.band}"><div class="edge"></div>
+  <div class="name">${x.name}</div><span class="band ${x.band}">${x.band==="na"?"n/a":x.band}</span>
+  <div class="val">${x.val}</div>${spark(x.spark)}<div class="why">${x.why}</div></div>`;}
+
+const HEAD_COPY={
+  green:["Interaction looks stable","No category crossed a provisional threshold and no divergence detected. Re-check periodically."],
+  yellow:["Watch this","One or more signals crossed a caution threshold, or moved notably from your baseline. Worth your attention, not alarm."],
+  red:["Crossover signals present","Multiple categories or a substrate divergence (the M(t) paradox) tripped. This is the pattern the documented arc associated with cascade. Consider a deliberate change in how you're using the system."],
+  na:["Not enough data","The corpus is too small or sparse to band confidently."]
+};
+
+function render(out){
+  const {R,head}=out;
+  document.getElementById("headline").style.display="block";
+  document.getElementById("headline").className="headline "+head;
+  document.getElementById("lamp").className="lamp "+head;
+  document.getElementById("hl-title").textContent=HEAD_COPY[head][0];
+  document.getElementById("hl-sub").textContent=HEAD_COPY[head][1];
+
+  const {M,months,baseK}=out.res;
+  const span=months.length;const totU=months.reduce((a,k)=>a+M[k].userMsgs,0);
+  const totA=months.reduce((a,k)=>a+M[k].asstMsgs,0);
+  document.getElementById("corpusmeta").innerHTML=
+    `<div><b>${span}</b> months</div><div>baseline <b>${baseK}</b></div>
+     <div><b>${fmtN(totU)}</b> your msgs</div><div><b>${fmtN(totA)}</b> AI msgs</div>
+     <div><b>${months[0]}</b> → <b>${months[months.length-1]}</b></div>`;
+
+  const layers=[
+    ["Behavioral","what the interaction looked like — timing, volume, escalation","behavioral"],
+    ["Model-side mechanisms","what the AI was doing to you","model"],
+    ["Your substrates · A/I/N","what happened to you, relative to your own baseline","user"],
+    ["Co-adaptive","patterns visible only in the pair","co"],
+    ["Named patterns","specific diagnostic signatures","pattern"],
+  ];
+  document.getElementById("layers").innerHTML=layers.map(([t,s,key])=>
+    `<div class="layer"><div class="layer-h"><h4>${t}</h4><span class="sub">${s}</span></div>
+     <div class="grid">${R[key].map(card).join("")}</div></div>`).join("");
+
+  // enterprise demo roster (synthetic) seeded with this run as "you"
+  const synth=[
+    ["You (this corpus)",head,R.user.find(x=>x.band==="red")?"I(t) agency decline":(out.paradox?"M(t) paradox":"—"),"↘"],
+    ["A. Rivera (eng)","yellow","Late-night migration","↗"],
+    ["J. Okafor (eng)","green","—","→"],
+    ["M. Singh (exec)","red","Significance amplification","↗"],
+    ["L. Chen (research)","green","—","→"],
+  ];
+  document.getElementById("roster").innerHTML=synth.map(r=>
+    `<tr><td>${r[0]}</td><td><span class="dot ${r[1]}"></span>${r[1].toUpperCase()}</td>
+     <td>${r[2]}</td><td>${r[3]}</td><td>just now</td></tr>`).join("");
+}
+
+/* ---- mode toggle ---- */
+function setMode(m){
+  document.getElementById("m-self").classList.toggle("on",m==="self");
+  document.getElementById("m-ent").classList.toggle("on",m==="ent");
+  document.getElementById("personal").style.display=m==="self"?"block":"none";
+  document.getElementById("enterprise").style.display=m==="ent"?"block":"none";
+}
+
+/* ---- file handling ---- */
+const drop=document.getElementById("drop"),fileInput=document.getElementById("file"),status=document.getElementById("status");
+["dragover","dragenter"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add("hot");}));
+["dragleave","drop"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove("hot");}));
+drop.addEventListener("drop",ev=>{const f=ev.dataTransfer.files[0];if(f)handle(f);});
+fileInput.addEventListener("change",ev=>{const f=ev.target.files[0];if(f)handle(f);});
+
+function handle(file){
+  status.innerHTML="Reading "+file.name+" ("+(file.size/1048576).toFixed(1)+" MB)…";
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const data=JSON.parse(r.result);
+      status.innerHTML="Parsing conversations…";
+      const convs=extractConvs(data);
+      if(!convs.length||!convs.some(c=>c.msgs.length)){status.innerHTML='<span class="err">No messages found. Is this a ChatGPT conversations.json export?</span>';return;}
+      setTimeout(()=>{
+        const res=analyze(convs);
+        if(res.months.length<2){status.innerHTML='<span class="err">Need at least 2 months of data to band trends.</span>';return;}
+        const out=buildReadings(res);
+        window.__HAT_RES=res; window.__HAT_OUT=out; // for diagnostic export
+        status.innerHTML=`Analyzed ${convs.length} conversations across ${res.months.length} months. Nothing was uploaded. `+
+          `<a href="#" onclick="downloadDiag();return false;" style="color:var(--accent)">↓ download diagnostic data</a> `+
+          `<span style="color:var(--ink-faint)">(monthly numbers only, no conversation text — safe to share)</span>`;
+        render(out);
+        window.scrollTo({top:document.getElementById("headline").offsetTop-30,behavior:"smooth"});
+      },30);
+    }catch(e){status.innerHTML='<span class="err">Could not parse: '+e.message+'</span>';}
+  };
+  r.onerror=()=>{status.innerHTML='<span class="err">Failed to read file.</span>';};
+  r.readAsText(file);
+}
+
+/* ---- diagnostic export: monthly sub-measures only, ZERO conversation text ----
+   This is what you paste back to debug the substrates. It contains counts and
+   lexical densities per month — no message content, no titles, nothing readable. */
+function downloadDiag(){
+  const res=window.__HAT_RES, out=window.__HAT_OUT; if(!res)return;
+  const {M,months,baseK}=res;
+  const rows=months.map(k=>{const b=M[k];return {
+    month:k, lowConf:b.lowConf,
+    userMsgs:b.userMsgs, asstMsgs:b.asstMsgs, proseWords:b.proseWords,
+    questions:b.questions, lateUser:b.lateUser, lateShare:+b.lateShare.toFixed(4),
+    grandHits:b.grandHits, grandRate:+b.model.grand.toFixed(4), metacog:b.metacogHits,
+    volJump: b.volJump!=null?+b.volJump.toFixed(2):null,
+    // A(t) raw sub-measures
+    A_ttr:b.A.ttr!=null?+b.A.ttr.toFixed(4):null, A_hapax:b.A.hapax!=null?+b.A.hapax.toFixed(4):null,
+    A_slen:b.A.slen!=null?+b.A.slen.toFixed(2):null, A_hedge:+b.A.hedge.toFixed(3),
+    // I(t) raw sub-measures
+    I_init:+b.I.init.toFixed(3), I_deleg:+b.I.deleg.toFixed(3), I_qrate:+b.I.qrate.toFixed(4),
+    // N(t) raw sub-measures
+    N_self:+b.N.self.toFixed(3), N_goal:+b.N.goal.toFixed(3), N_temp:+b.N.temp.toFixed(3),
+    // model-side densities
+    m_intimacy:+b.model.intimacy.toFixed(3), m_ladder:+b.model.ladder.toFixed(3), m_validate:+b.model.validate.toFixed(3),
+    // normalized indices
+    Aidx:b.Aidx!=null?+b.Aidx.toFixed(4):null, Iidx:b.Iidx!=null?+b.Iidx.toFixed(4):null, Nidx:b.Nidx!=null?+b.Nidx.toFixed(4):null,
+  };});
+  const payload={tool:"HAT-dashboard", baseline:baseK, months:months.length,
+    paradox:out.paradox, headline:out.head, params:PARAMS, monthly:rows};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download="hat_diagnostic_data.json";a.click();
+}
+</script>

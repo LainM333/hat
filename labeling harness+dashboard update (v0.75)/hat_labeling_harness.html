@@ -1,0 +1,339 @@
+<!--
+  HAT Labeling Harness — Cognitive-Outsourcing Ground Truth
+  Excession Engineering / HISDI
+
+  Produces the labeled ground-truth set that the authored/relay/code classifier
+  is validated against. Built for defensibility: blind labeling against a written
+  rubric, reproducible stratified sampling (seeded), revisable labels with
+  provenance, and an export that is a citable artifact.
+
+  Method (the part an opposing expert would probe):
+    1. Rubric is fixed and shown at the moment of judgment — labels are auditable.
+    2. Sample is stratified across the time-arc and length bands, drawn with a
+       SEEDED RNG — anyone can reproduce the identical sample and verify no
+       cherry-picking.
+    3. You label BLIND — the tool shows no algorithmic guess, so your judgment
+       can't be anchored to the detector it will later be tested against.
+    4. Export carries seed, rubric version, strata counts, and per-item labels —
+       a reproducible artifact, not a loose pile of tags.
+
+  Self-contained. Nothing uploaded. conversations.json is read locally.
+-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAT · Labeling Harness</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,900&family=Spline+Sans+Mono:wght@400;500;600&display=swap');
+  :root{
+    --bg:#0c0e12;--panel:#13161d;--panel-2:#191d26;--line:#262b36;
+    --ink:#e8eaf0;--ink-dim:#9aa1b2;--ink-faint:#5d6577;--accent:#6ea8fe;
+    --authored:#3ecf8e;--directed:#e8b54a;--relay:#ef5a6f;--code:#7c84ff;
+    --mono:'Spline Sans Mono',ui-monospace,monospace;--serif:'Fraunces',Georgia,serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--mono);line-height:1.55;
+    -webkit-font-smoothing:antialiased;min-height:100vh;
+    background-image:radial-gradient(circle at 12% -8%,#15203018,transparent 42%),radial-gradient(circle at 88% 0,#2a162018,transparent 38%);}
+  .wrap{max-width:880px;margin:0 auto;padding:36px 22px 90px}
+  header{border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:24px}
+  .brand{font-family:var(--serif);font-weight:900;font-size:27px;letter-spacing:-.02em}
+  .brand .lt{color:var(--accent)}
+  .brand span.sub{font-weight:500;font-size:17px;color:var(--ink-dim)}
+  .tagline{color:var(--ink-dim);font-size:12.5px;margin-top:5px;max-width:560px}
+
+  .drop{margin-top:8px;border:1.5px dashed var(--line);border-radius:13px;
+    background:linear-gradient(180deg,var(--panel),var(--bg));padding:34px;text-align:center;cursor:pointer;transition:.16s}
+  .drop:hover,.drop.hot{border-color:var(--accent);background:var(--panel-2)}
+  .drop h2{font-family:var(--serif);font-weight:600;font-size:18px;margin-bottom:5px}
+  .drop p{color:var(--ink-dim);font-size:12px}
+  input[type=file]{display:none}
+  .status{margin-top:13px;font-size:12px;color:var(--ink-dim);min-height:16px}
+  .status .err{color:var(--relay)}
+
+  details.rubric{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:2px 16px}
+  details.rubric summary{cursor:pointer;padding:12px 0;font-size:13px;font-weight:600;color:var(--accent)}
+  .rubric .row{display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--panel-2);font-size:12px}
+  .rubric .row:first-of-type{border-top:none}
+  .rubric .k{flex:0 0 130px;font-weight:600}
+  .rubric .k.authored{color:var(--authored)}.rubric .k.directed{color:var(--directed)}
+  .rubric .k.relay{color:var(--relay)}.rubric .k.code{color:var(--code)}
+  .rubric .d{color:var(--ink-dim);line-height:1.55}
+
+  .setup{margin-top:20px;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:18px 20px;display:none}
+  .setup.show{display:block}
+  .setup h3{font-family:var(--serif);font-size:16px;font-weight:600;margin-bottom:12px}
+  .setup .opts{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ink-dim)}
+  .setup label{display:flex;align-items:center;gap:7px}
+  .setup input[type=number]{background:var(--bg);border:1px solid var(--line);color:var(--ink);
+    font-family:var(--mono);border-radius:6px;padding:5px 8px;width:72px;font-size:12.5px}
+  .btn{background:var(--accent);color:#06080d;border:none;font-family:var(--mono);font-weight:600;
+    font-size:12.5px;padding:9px 16px;border-radius:8px;cursor:pointer;letter-spacing:.01em}
+  .btn:hover{filter:brightness(1.08)} .btn.ghost{background:transparent;color:var(--ink-dim);border:1px solid var(--line)}
+  .strata{margin-top:13px;font-size:11px;color:var(--ink-faint);line-height:1.6}
+
+  /* labeler */
+  #labeler{display:none;margin-top:22px}
+  .prog{display:flex;align-items:center;gap:14px;margin-bottom:14px;font-size:12px;color:var(--ink-dim)}
+  .progbar{flex:1;height:6px;background:var(--panel-2);border-radius:99px;overflow:hidden}
+  .progbar i{display:block;height:100%;background:var(--accent);width:0;transition:.25s}
+  .meta{display:flex;gap:18px;font-size:11px;color:var(--ink-faint);margin-bottom:10px;flex-wrap:wrap}
+  .meta b{color:var(--ink-dim);font-weight:500}
+  .msgcard{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:20px 22px;min-height:200px}
+  .msgtext{font-size:13.5px;line-height:1.62;white-space:pre-wrap;word-break:break-word;
+    max-height:340px;overflow:auto;color:var(--ink)}
+  .msgtext::-webkit-scrollbar{width:8px}.msgtext::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+  .choices{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:18px}
+  .choice{border:1px solid var(--line);background:var(--panel-2);border-radius:10px;padding:13px 15px;cursor:pointer;transition:.13s;text-align:left}
+  .choice:hover{border-color:var(--accent);transform:translateY(-1px)}
+  .choice .lab{font-weight:600;font-size:13px} .choice .hint{font-size:10.5px;color:var(--ink-faint);margin-top:3px;line-height:1.45}
+  .choice.authored .lab{color:var(--authored)}.choice.directed .lab{color:var(--directed)}
+  .choice.relay .lab{color:var(--relay)}.choice.code .lab{color:var(--code)}
+  .choice kbd{float:right;font-size:10px;color:var(--ink-faint);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+  .navrow{display:flex;justify-content:space-between;margin-top:14px;align-items:center}
+  .navrow .l{display:flex;gap:9px}
+  .prevlab{font-size:11px;color:var(--ink-faint)}
+
+  #done{display:none;margin-top:22px;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:22px}
+  #done h3{font-family:var(--serif);font-size:18px;font-weight:600;margin-bottom:8px}
+  #done p{font-size:12.5px;color:var(--ink-dim);line-height:1.6}
+  .tally{display:flex;gap:16px;margin:14px 0;flex-wrap:wrap}
+  .tally div{font-size:12px}.tally b{font-family:var(--serif);font-size:20px;display:block}
+  .tally .authored b{color:var(--authored)}.tally .directed b{color:var(--directed)}
+  .tally .relay b{color:var(--relay)}.tally .code b{color:var(--code)}
+  footer{margin-top:42px;border-top:1px solid var(--line);padding-top:16px;color:var(--ink-faint);font-size:11px;line-height:1.7}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="brand">HAT<span class="lt">·</span> <span class="sub">Labeling Harness</span></div>
+    <div class="tagline">Build the ground-truth set the outsourcing classifier is validated against.
+      You label blind, against a fixed rubric, on a reproducible sample. The export is a citable artifact.</div>
+  </header>
+
+  <label class="drop" id="drop" for="file">
+    <h2>Drop your <code style="color:var(--accent)">conversations.json</code></h2>
+    <p>Read locally. Nothing is uploaded. Only your messages are sampled for labeling.</p>
+  </label>
+  <input type="file" id="file" accept=".json,application/json">
+  <div class="status" id="status"></div>
+
+  <details class="rubric" id="rubric">
+    <summary>The rubric — read before labeling (rubric v1)</summary>
+    <div class="row"><div class="k authored">AUTHORED</div><div class="d">Your own thinking, in your own words. Questions you're working through, ideas, reasoning, planning, reflection, decisions. The cognition is yours — you'd have written something like it with no AI in the loop.</div></div>
+    <div class="row"><div class="k directed">DIRECTED RELAY</div><div class="d">You paste material (a plan, code, output) BUT add substantive direction: what to change, what's wrong, what to check, why. The paste is routed, but you're steering it with your own judgment. Cognition partly yours.</div></div>
+    <div class="row"><div class="k relay">BARE RELAY</div><div class="d">You paste material and add little or nothing of your own — "approve?", "does this work?", "continue", "ok now do the next part", or just the paste alone. Routing between machines with judgment outsourced. This is the cognitive-outsourcing signal.</div></div>
+    <div class="row"><div class="k code">CODE</div><div class="d">The message is predominantly code — you're pasting/writing code as code, not discussing it in prose. Tracked separately so it neither counts as authored thought nor as relay.</div></div>
+    <div class="row"><div class="d" style="color:var(--ink-faint)">When torn between AUTHORED and DIRECTED RELAY: is there a pasted block present? If no paste, it's authored. Between DIRECTED and BARE: would your wrapper make sense to a person who couldn't see the paste? If yes, directed; if it's pure "approve/continue," bare.</div></div>
+  </details>
+
+  <div class="setup" id="setup">
+    <h3>Sampling plan</h3>
+    <div class="opts">
+      <label>Sample size <input type="number" id="n" value="120" min="20" max="400"></label>
+      <label>Seed <input type="number" id="seed" value="42"></label>
+      <label><input type="checkbox" id="strat" checked> Stratify across time-arc & length</label>
+      <button class="btn" onclick="startLabeling()">Begin labeling →</button>
+    </div>
+    <div class="strata" id="strataInfo"></div>
+  </div>
+
+  <div id="labeler">
+    <div class="prog"><span id="counter">1 / 120</span><div class="progbar"><i id="bar"></i></div><span id="pct">0%</span></div>
+    <div class="meta" id="msgmeta"></div>
+    <div class="msgcard"><div class="msgtext" id="msgtext"></div></div>
+    <div class="choices">
+      <button class="choice authored" onclick="label('authored')"><span class="lab">Authored <kbd>1</kbd></span><div class="hint">your own thinking, your words</div></button>
+      <button class="choice directed" onclick="label('directed')"><span class="lab">Directed relay <kbd>2</kbd></span><div class="hint">paste + substantive steering</div></button>
+      <button class="choice relay" onclick="label('relay')"><span class="lab">Bare relay <kbd>3</kbd></span><div class="hint">paste + approve/continue only</div></button>
+      <button class="choice code" onclick="label('code')"><span class="lab">Code <kbd>4</kbd></span><div class="hint">predominantly code</div></button>
+    </div>
+    <div class="navrow">
+      <div class="l"><button class="btn ghost" onclick="prev()">← back</button>
+      <button class="btn ghost" onclick="skip()">skip</button></div>
+      <span class="prevlab" id="prevlab"></span>
+    </div>
+  </div>
+
+  <div id="done">
+    <h3>Labeling complete</h3>
+    <div class="tally" id="tally"></div>
+    <p>Download the labeled set below. It contains your labels, the message metadata, the sampling seed,
+       strata counts, and rubric version — everything needed to reproduce the sample and validate a
+       classifier against it. <b>Message text is included</b> so the labels are auditable; keep this file private.</p>
+    <div style="margin-top:14px;display:flex;gap:10px">
+      <button class="btn" onclick="exportLabels(true)">↓ Full labeled set (with text)</button>
+      <button class="btn ghost" onclick="exportLabels(false)">↓ Labels only (no text, shareable)</button>
+    </div>
+  </div>
+
+  <footer>HAT Labeling Harness · Excession Engineering / HISDI · Blind labeling against rubric v1 ·
+    reproducible seeded sample · all processing local to this browser session.</footer>
+</div>
+
+<script>
+let MSGS=[];      // all user messages {text, ts, conv, words, hasCode, idx}
+let SAMPLE=[];    // sampled subset
+let cur=0;
+let LABELS={};    // idx -> label
+
+/* ---- seeded RNG (mulberry32) for reproducible sampling ---- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+/* ---- extraction ---- */
+function extractUserMsgs(data){
+  let convs=Array.isArray(data)?data:(data.conversations||[data]);
+  let out=[];
+  convs.forEach(c=>{
+    const map=c.mapping||{};const arr=[];
+    for(const k in map){const m=map[k]&&map[k].message;if(!m)continue;
+      const role=(m.author&&m.author.role)||"";if(role!=="user")continue;
+      const parts=(m.content&&m.content.parts)||[];let t="";
+      parts.forEach(p=>{if(typeof p==="string")t+=p;else if(p&&p.text)t+=p.text;});
+      if(!t.trim())continue;
+      const ct=m.create_time;
+      arr.push({text:t.trim(),ts:ct?new Date(ct*1000):null,conv:c.title||"untitled"});
+    }
+    out=out.concat(arr);
+  });
+  out=out.filter(m=>m.ts);
+  out.sort((a,b)=>a.ts-b.ts);
+  out.forEach((m,i)=>{m.idx=i;m.words=(m.text.match(/\S+/g)||[]).length;
+    m.hasCode=/```|function |const |import |=>|{\s*$/.test(m.text);});
+  return out;
+}
+
+/* ---- stratified seeded sample ---- */
+function buildSample(n,seed,stratify){
+  const rng=mulberry32(seed);
+  if(!stratify){
+    const idx=MSGS.map(m=>m.idx);
+    // seeded shuffle
+    for(let i=idx.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[idx[i],idx[j]]=[idx[j],idx[i]];}
+    return idx.slice(0,n).map(i=>MSGS[i]);
+  }
+  // strata: 4 time-quartiles × 3 length bands = 12 cells, proportional-ish equal draw
+  const byTime=[...MSGS].sort((a,b)=>a.ts-b.ts);
+  const q=Math.ceil(byTime.length/4);
+  const lenBand=m=>m.words<40?0:m.words<200?1:2;
+  const cells={};
+  byTime.forEach((m,i)=>{const tq=Math.floor(i/q);const lb=lenBand(m);const key=tq+"-"+lb;(cells[key]=cells[key]||[]).push(m);});
+  const keys=Object.keys(cells);
+  const per=Math.max(1,Math.floor(n/keys.length));
+  let samp=[];
+  keys.forEach(k=>{
+    const pool=cells[k].slice();
+    for(let i=pool.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+    samp=samp.concat(pool.slice(0,per));
+  });
+  // top up to n if rounding left us short
+  if(samp.length<n){
+    const have=new Set(samp.map(m=>m.idx));
+    const rest=MSGS.filter(m=>!have.has(m.idx));
+    for(let i=rest.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[rest[i],rest[j]]=[rest[j],rest[i]];}
+    samp=samp.concat(rest.slice(0,n-samp.length));
+  }
+  // present in chronological order so the labeler sees the arc
+  samp.sort((a,b)=>a.ts-b.ts);
+  return samp.slice(0,n);
+}
+
+function strataReport(){
+  const n=+document.getElementById("n").value, seed=+document.getElementById("seed").value, strat=document.getElementById("strat").checked;
+  const s=buildSample(n,seed,strat);
+  const bands={short:0,med:0,long:0};
+  s.forEach(m=>{m.words<40?bands.short++:m.words<200?bands.med++:bands.long++;});
+  const span=s.length?`${s[0].ts.toISOString().slice(0,7)} → ${s[s.length-1].ts.toISOString().slice(0,7)}`:"";
+  document.getElementById("strataInfo").innerHTML=
+    `Sample: <b style="color:var(--ink-dim)">${s.length}</b> of ${MSGS.length} user messages · span ${span} · `+
+    `length bands — short(&lt;40w): ${bands.short}, medium: ${bands.med}, long(≥200w): ${bands.long} · `+
+    `seed ${seed}${strat?" · stratified":" · simple random"}. This exact sample reproduces from the seed.`;
+}
+
+/* ---- flow ---- */
+function startLabeling(){
+  const n=+document.getElementById("n").value, seed=+document.getElementById("seed").value, strat=document.getElementById("strat").checked;
+  SAMPLE=buildSample(n,seed,strat);
+  window.__SEED=seed;window.__STRAT=strat;
+  cur=0;LABELS={};
+  document.getElementById("setup").classList.remove("show");
+  document.getElementById("labeler").style.display="block";
+  showMsg();
+}
+function showMsg(){
+  if(cur>=SAMPLE.length){finish();return;}
+  const m=SAMPLE[cur];
+  document.getElementById("counter").textContent=`${cur+1} / ${SAMPLE.length}`;
+  const pc=Math.round((Object.keys(LABELS).length/SAMPLE.length)*100);
+  document.getElementById("bar").style.width=((cur+1)/SAMPLE.length*100)+"%";
+  document.getElementById("pct").textContent=pc+"% labeled";
+  document.getElementById("msgmeta").innerHTML=
+    `<span><b>when</b> ${m.ts.toISOString().slice(0,10)}</span>`+
+    `<span><b>words</b> ${m.words}</span>`+
+    `<span><b>conversation</b> ${m.conv.slice(0,46)}</span>`;
+  document.getElementById("msgtext").textContent=m.text;
+  const prev=LABELS[m.idx];
+  document.getElementById("prevlab").textContent=prev?`current label: ${prev}`:"";
+  document.getElementById("msgtext").scrollTop=0;
+}
+function label(v){LABELS[SAMPLE[cur].idx]=v;cur++;showMsg();}
+function skip(){cur++;showMsg();}
+function prev(){if(cur>0)cur--;showMsg();}
+
+document.addEventListener("keydown",e=>{
+  if(document.getElementById("labeler").style.display!=="block")return;
+  if(e.key==="1")label("authored");else if(e.key==="2")label("directed");
+  else if(e.key==="3")label("relay");else if(e.key==="4")label("code");
+  else if(e.key==="ArrowLeft")prev();else if(e.key==="ArrowRight")skip();
+});
+
+function finish(){
+  document.getElementById("labeler").style.display="none";
+  const done=document.getElementById("done");done.style.display="block";
+  const t={authored:0,directed:0,relay:0,code:0};
+  Object.values(LABELS).forEach(v=>t[v]++);
+  document.getElementById("tally").innerHTML=
+    `<div class="authored"><b>${t.authored}</b>authored</div>`+
+    `<div class="directed"><b>${t.directed}</b>directed relay</div>`+
+    `<div class="relay"><b>${t.relay}</b>bare relay</div>`+
+    `<div class="code"><b>${t.code}</b>code</div>`;
+  done.scrollIntoView({behavior:"smooth"});
+}
+
+function exportLabels(withText){
+  const items=SAMPLE.filter(m=>LABELS[m.idx]).map(m=>{
+    const o={idx:m.idx,ts:m.ts.toISOString(),words:m.words,hasCode:m.hasCode,
+      conv:withText?m.conv:undefined,label:LABELS[m.idx]};
+    if(withText)o.text=m.text;
+    return o;
+  });
+  const payload={tool:"HAT-labeling-harness",rubric_version:"v1",
+    seed:window.__SEED,stratified:window.__STRAT,
+    total_user_msgs:MSGS.length,sample_size:SAMPLE.length,labeled:items.length,
+    contains_text:withText,labels:items};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download=withText?"hat_labels_full.json":"hat_labels_shareable.json";a.click();
+}
+
+/* ---- file handling ---- */
+const drop=document.getElementById("drop"),fileInput=document.getElementById("file"),status=document.getElementById("status");
+["dragover","dragenter"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add("hot");}));
+["dragleave","drop"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove("hot");}));
+drop.addEventListener("drop",ev=>{const f=ev.dataTransfer.files[0];if(f)handle(f);});
+fileInput.addEventListener("change",ev=>{const f=ev.target.files[0];if(f)handle(f);});
+function handle(file){
+  status.innerHTML="Reading "+file.name+"…";
+  const r=new FileReader();
+  r.onload=()=>{try{
+    const data=JSON.parse(r.result);
+    MSGS=extractUserMsgs(data);
+    if(!MSGS.length){status.innerHTML='<span class="err">No user messages found.</span>';return;}
+    status.innerHTML=`Found ${MSGS.length} user messages, ${MSGS[0].ts.toISOString().slice(0,7)} → ${MSGS[MSGS.length-1].ts.toISOString().slice(0,7)}. Nothing uploaded.`;
+    document.getElementById("rubric").open=true;
+    document.getElementById("setup").classList.add("show");
+    strataReport();
+    ["n","seed","strat"].forEach(id=>document.getElementById(id).addEventListener("change",strataReport));
+  }catch(e){status.innerHTML='<span class="err">Parse error: '+e.message+'</span>';}};
+  r.readAsText(file);
+}
+</script>
